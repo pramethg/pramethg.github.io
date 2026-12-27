@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="black">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stock Market Grid</title>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stock Market Grid">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem('stock-grid')).theme||'black'}catch{}</script>
+<style>
+/* One regular Helvetica face for every weight, so nothing on the page or in the charts turns bold. */
+@font-face{font-family:Plain;src:local("Helvetica"),local("Helvetica Neue"),local("HelveticaNeue"),local("Arial"),local("Liberation Sans"),local("Roboto");font-weight:1 1000}
+
+:root,[data-theme=black]{color-scheme:dark;--page:#000;--box:#000;--side:#000;--line:#232323;--fill:#1d1d1d;--ink:#f2f2f2;--soft:#9c9c9c;--up:#2ebd9b;--up1:rgba(46,189,155,.2);--up0:rgba(46,189,155,0);--down:#ff5f6a;--down1:rgba(255,95,106,.2);--down0:rgba(255,95,106,0)}
+[data-theme=dark]{--page:#121212;--box:#1b1b1b;--side:#171717;--line:#303030;--fill:#2c2c2c;--ink:#ededed;--soft:#a8a8a8;--down:#ff6d77}
+[data-theme=grey]{--page:#484848;--box:#535353;--side:#414141;--line:#6a6a6a;--fill:#5f5f5f;--ink:#fff;--soft:#d4d4d4;--up:#86e8d1;--up1:rgba(134,232,209,.25);--up0:rgba(134,232,209,0);--down:#ffbfba;--down1:rgba(255,191,186,.25);--down0:rgba(255,191,186,0)}
+[data-theme=light]{color-scheme:light;--page:#fff;--box:#fff;--side:#f7f7f7;--line:#e0e0e0;--fill:#e9e9e9;--ink:#111;--soft:#626262;--up:#08775f;--up1:rgba(8,119,95,.14);--up0:rgba(8,119,95,0);--down:#c2302b;--down1:rgba(194,48,43,.14);--down0:rgba(194,48,43,0)}
+
+:root{--w:260px;
+  --tv-widget-font-family:Plain,Helvetica,Arial,sans-serif;--tv-widget-background-color:var(--box);--tv-widget-border-color:var(--line);--tv-widget-text-color:var(--ink);--tv-widget-price-text-color:var(--ink);--tv-widget-scales-font-color:var(--soft);--tv-widget-link-color:var(--soft);--tv-widget-loader-color:var(--soft);--tv-widget-hover-background-color:var(--fill);
+  --tv-widget-positive-color:var(--up);--tv-widget-positive-area-top-color:var(--up1);--tv-widget-positive-area-bottom-color:var(--up0);--tv-widget-negative-color:var(--down);--tv-widget-negative-area-top-color:var(--down1);--tv-widget-negative-area-bottom-color:var(--down0)}
+
+*{box-sizing:border-box;min-width:0;margin:0;padding:0;font-weight:400}
+html{background:var(--page);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;background:var(--page);color:var(--ink);font:400 15px/1.45 Plain,Helvetica,Arial,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+fieldset{border:0}
+:focus-visible,input:focus-visible+span{outline:1px solid var(--ink);outline-offset:2px}
+legend,.lab,#add label{display:block;margin-bottom:6px;font-size:13px;color:var(--soft)}
+
+#toggle{position:fixed;z-index:5;top:calc(4px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));display:grid;place-items:center;width:44px;height:44px;border-radius:8px;color:var(--soft)}
+#toggle:hover{background:var(--fill);color:var(--ink)}
+
+#side{position:fixed;z-index:4;top:0;bottom:0;left:0;width:calc(272px + env(safe-area-inset-left));padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));background:var(--side);border-right:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain;visibility:hidden;transform:translateX(-100%);transition:transform .2s,visibility .2s}
+.open #side{visibility:visible;transform:none}
+#side>*+*{margin-top:22px}
+#side .name{height:52px;line-height:52px;padding-left:44px;font-size:16px}
+#side .name+*{margin-top:8px}
+.row{display:flex;gap:8px}
+#side input[type=text]{flex:1;height:44px;padding:0 12px;font-size:16px;background:var(--box);border:1px solid var(--line);border-radius:8px}
+#side ::placeholder{color:var(--soft);opacity:1}
+.btn{height:44px;padding:0 16px;background:var(--fill);border-radius:8px}
+#msg:not(:empty){margin-top:8px;font-size:13px}
+#side input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+#views div{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#views span{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:8px;color:var(--soft);cursor:pointer}
+#views span:hover{color:var(--ink)}
+#views :checked+span{background:var(--fill);color:var(--ink)}
+#themes div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#themes span{display:block;border-radius:9px;font-size:13px;text-align:center;color:var(--soft);cursor:pointer}
+#themes i{display:block;height:36px;margin-bottom:5px;background:var(--page);border:1px solid var(--line);border-radius:8px}
+#themes :checked+span{color:var(--ink)}
+#themes :checked+span i{box-shadow:0 0 0 2px var(--sel)}
+#heat{display:flex;align-items:center;justify-content:space-between;margin-top:12px;color:inherit;text-decoration:none}
+#size{display:block;width:100%;height:28px;accent-color:var(--ink);cursor:pointer}
+#copy{width:100%}
+#url{width:100%;margin-top:8px}
+#list{list-style:none;border-bottom:1px solid var(--line)}
+#list li{display:flex;align-items:center;height:42px;border-top:1px solid var(--line)}
+#list li.held{background:var(--fill)}
+#list .tk{flex:1}
+#list .grip,#list .rm{display:grid;place-items:center;height:41px;color:var(--soft);border-radius:6px}
+#list .grip{width:36px;margin-left:-8px;cursor:grab;touch-action:none}
+#list .rm{width:40px;margin-right:-8px}
+#list .grip:hover,#list .rm:hover{color:var(--ink)}
+#list .gone{color:var(--soft)}
+#list .undo{padding:0 4px;height:41px;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.src{font-size:13px;color:var(--soft)}
+.src a{color:inherit}
+#send .src{margin-top:8px}
+#scrim{display:none;position:fixed;z-index:3;inset:0;background:rgba(0,0,0,.6)}
+
+main{padding:0 env(safe-area-inset-right) calc(24px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+.strip{position:sticky;top:0;z-index:2;display:flex;align-items:center;height:calc(52px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 16px 0 60px;background:var(--page)}
+.names{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
+h1{font-size:21px;line-height:1.2}
+#view{color:var(--soft)}
+#note,#fail{padding:0 16px 12px;font-size:13px;color:var(--soft);max-width:140ch}
+#fail{color:var(--ink);font-size:15px}
+#fail:empty{display:none}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--w),100%),1fr));gap:10px;padding:0 16px}
+#grid:empty::before{content:"No tickers yet. Open the sidebar and add one.";padding:48px 0;color:var(--soft)}
+.box{position:relative;height:calc(130px + var(--w)*.25)}
+.box tv-mini-chart{display:block;width:100%;height:100%}
+/* Only used when the page is opened as a file from disk. */
+.box .tradingview-widget-container{position:absolute;inset:0 0 22px;border:1px solid var(--line);border-radius:6px;background:var(--box);overflow:hidden}
+.box .tradingview-widget-container__widget{width:100%;height:100%}
+.box iframe{display:block;border:0;color-scheme:light}
+.box .by{position:absolute;inset:auto 0 0;font-size:12px;line-height:20px;text-align:center;color:var(--soft)}
+.box .by a{color:inherit}
+
+@media(min-width:900px){#side{transition:none}.open main{margin-left:calc(272px + env(safe-area-inset-left))}.open .strip{padding-left:16px}}
+@media(max-width:899px){body.open{overflow:hidden}.open #scrim{display:block}}
+@media(max-width:639px){h1{font-size:19px}.names{gap:9px}#grid{gap:8px;padding:0 12px}#note,#fail{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){#side{transition:none}}
+</style>
+</head>
+<body>
+<button id="toggle" type="button" aria-controls="side"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="3.5" width="16" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button>
+
+<aside id="side" aria-label="Options">
+  <p class="name">Options</p>
+  <form id="add">
+    <label for="t">Add tickers, or paste a grid link</label>
+    <div class="row"><input id="t" type="text" placeholder="JPM, COST" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="btn">Add</button></div>
+    <p id="msg" role="status"></p>
+  </form>
+  <fieldset id="views"><legend>Show</legend><div></div></fieldset>
+  <a id="heat" class="btn" href="https://www.tradingview.com/heatmap/stock/" target="_blank" rel="noopener">TradingView heatmap<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M3 9l6-6M4 3h5v5"/></svg></a>
+  <div><label class="lab" for="size">Box size</label><input id="size" type="range" min="150" max="480" step="10"></div>
+  <fieldset id="themes"><legend>Theme</legend><div></div></fieldset>
+  <div id="send"><p class="lab">Other devices</p><button id="copy" class="btn" type="button">Copy link to this grid</button><input id="url" type="text" readonly hidden aria-label="Link to this grid"><p class="src">Open it in Safari there, then Share, Add to Home Screen.</p></div>
+  <div><p class="lab" id="count"></p><ol id="list" aria-labelledby="count"></ol></div>
+  <p class="src">Charts and prices by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Click a box to open its full chart.</p>
+</aside>
+<div id="scrim"></div>
+
+<main>
+  <div class="strip"><div class="names"><h1>Stock Market Grid</h1><p id="view"></p></div></div>
+  <p id="note"></p>
+  <p id="fail" role="alert"></p>
+  <div id="grid"></div>
+</main>
+
+<script>
+{
+// The tickers shown the first time you open the page. After that, each device remembers its own list.
+const STARTERS = ['SPY', 'QQQ', 'NVDA', 'AAPL', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'PLTR', 'NFLX'];
+
+const span = s => `Each line covers the past ${s}. The % is the latest day's change.`;
+const VIEWS = {   // label, TradingView time frame, note
+  today: ['Day', '1D', 'Latest trading day, 9:30 AM to 4 PM ET. Prices marked D are 15 minutes behind.'],
+  night: ['Overnight', '1D', 'Latest overnight session, 8 PM to 4 AM ET. The % compares with the end of the previous overnight session, not the 4 PM close.'],
+  m1: ['1 month', '1M', span('month')],
+  m3: ['3 months', '3M', span('three months')],
+  y1: ['1 year', '12M', span('year')],
+  y5: ['5 years', '60M', span('five years')],
+};
+const THEMES = { black: 'Black', dark: 'Dark', grey: 'Grey', light: 'Light' };
+const KEY = 'stock-grid';
+const CHART = 'https://widgets.tradingview-widget.com/w/en/tv-mini-chart.js';
+const CHART_FROM_DISK = 'https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js';
+const FROM_DISK = location.protocol === 'file:' || self.origin === 'null';   // opened as a downloaded file instead of from a web address
+
+const $ = id => document.getElementById(id);
+const grid = $('grid'), list = $('list'), side = $('side'), root = document.documentElement;
+const wide = matchMedia('(min-width: 900px)');
+const bare = t => t.split(':').pop();
+const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const isTicker = t => /^([A-Z_]+:)?[A-Z0-9]+([.\-][A-Z0-9]+)*$/.test(t);
+const clean = a => { const seen = new Set(); return a.map(t => String(t).trim().toUpperCase()).filter(t => isTicker(t) && !seen.has(bare(t)) && seen.add(bare(t))); };
+
+/* ---------- what this device remembers ---------- */
+const state = { tickers: STARTERS, view: 'today', theme: 'black', size: innerWidth < 640 ? 150 : 260, open: true, id: '', from: '' };
+try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+state.tickers = Array.isArray(state.tickers) ? clean(state.tickers) : STARTERS;
+if (!VIEWS[state.view]) state.view = 'today';
+if (!THEMES[state.theme]) state.theme = 'black';
+state.id ||= Math.random().toString(36).slice(2, 10);
+
+// The address always carries the tickers, view and theme after a #, so a Home Screen icon, a bookmark or a copied link opens with them.
+// Browsers never send the part after a # to the website, so the list stays on your devices.
+const link = () => '#' + new URLSearchParams({ t: state.tickers.join(','), v: state.view, c: state.theme, d: state.id }).toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
+const save = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+  try { history.replaceState(null, '', link()); } catch {}
+};
+// A link from another device is used once. After that this device's own list wins, so an old icon or bookmark never undoes your changes.
+function readLink(hash, asked) {
+  const p = new URLSearchParams(hash.replace(/^#/, ''));
+  if (!p.get('t') || (!asked && (p.get('d') === state.id || hash === state.from))) return false;
+  const tickers = clean(p.get('t').split(','));
+  if (!tickers.length) return false;
+  state.tickers = tickers;
+  if (VIEWS[p.get('v')]) state.view = p.get('v');
+  if (THEMES[p.get('c')]) state.theme = p.get('c');
+  state.from = hash;
+  save();
+  return true;
+}
+readLink(location.hash);
+
+/* ---------- charts ---------- */
+const boxes = new Map();
+const chartPage = t => 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(t);
+
+function failed() {
+  $('fail').textContent = 'The charts could not load. Check your connection or ad blocker, then open the page again.';
+}
+if (!FROM_DISK) import(CHART).catch(failed);
+
+function draw(box) {
+  const t = box.dataset.t, axis = state.size >= 220, light = state.theme === 'light';
+  const look = [state.view, FROM_DISK ? light : state.theme, axis].join();
+  if (box.dataset.look === look) return;
+  const symbol = state.view === 'night' ? 'BOATS:' + bare(t) : t, frame = VIEWS[state.view][1];
+  if (FROM_DISK) {
+    box.dataset.look = look;
+    const js = make('script', { src: CHART_FROM_DISK, async: true, onerror: failed });
+    js.textContent = JSON.stringify({ symbol, dateRange: frame, width: '100%', height: '100%', autosize: true, locale: 'en', colorTheme: light ? 'light' : 'dark', isTransparent: true, noTimeScale: !axis, largeChartUrl: chartPage(t) });
+    box.replaceChildren(
+      make('div', { className: 'tradingview-widget-container' }, make('div', { className: 'tradingview-widget-container__widget' }), js),
+      make('p', { className: 'by' }, make('a', { href: 'https://www.tradingview.com/symbols/' + encodeURIComponent(t.replace(':', '-')) + '/', target: '_blank', rel: 'noopener nofollow', textContent: bare(t) + ' price' }), ' by TradingView'));
+    return;
+  }
+  // A TradingView chart that is told to show something else can keep its old prices or its old line color.
+  // So every change empties the box and, after a short pause, draws one fresh chart.
+  if (box.firstElementChild || box.wait) {
+    box.firstElementChild?.remove();
+    box.dataset.look = '';
+    clearTimeout(box.wait);
+    box.wait = setTimeout(() => { box.wait = 0; draw(box); }, 500);
+    return;
+  }
+  const chart = document.createElement('tv-mini-chart');
+  chart.setAttribute('symbol', symbol);
+  chart.setAttribute('time-frame', frame);
+  chart.setAttribute('symbol-url', chartPage(t));
+  if (axis) chart.setAttribute('show-time-scale', '');
+  box.append(chart);
+  box.dataset.look = look;
+}
+// Charts are drawn only when their box is near the screen, which keeps phones quick.
+const near = new IntersectionObserver(all => all.forEach(e => e.isIntersecting && draw(e.target)), { rootMargin: '300px' });
+const redraw = () => boxes.forEach(b => { near.unobserve(b); near.observe(b); });
+
+function addBox(t) {
+  const b = make('section', { className: 'box' });
+  b.dataset.t = t;
+  b.setAttribute('aria-label', bare(t));
+  boxes.set(t, b);
+  grid.append(b);
+  near.observe(b);
+}
+function settle() {   // match the grid and the count to state.tickers, then remember it
+  state.tickers.forEach((t, i) => { if (!boxes.has(t)) addBox(t); boxes.get(t).style.order = i; });
+  boxes.forEach((b, t) => { if (!state.tickers.includes(t)) { near.unobserve(b); b.remove(); boxes.delete(t); } });
+  const n = state.tickers.length;
+  $('count').textContent = n + (n === 1 ? ' ticker' : ' tickers');
+  save();
+}
+
+/* ---------- the ticker list in the sidebar ---------- */
+const GRIP = '<svg viewBox="0 0 12 18" width="12" height="18" fill="currentColor" aria-hidden="true"><circle cx="3" cy="4" r="1.2"/><circle cx="9" cy="4" r="1.2"/><circle cx="3" cy="9" r="1.2"/><circle cx="9" cy="9" r="1.2"/><circle cx="3" cy="14" r="1.2"/><circle cx="9" cy="14" r="1.2"/></svg>';
+const CROSS = '<svg viewBox="0 0 12 12" width="12" height="12" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>';
+const fromList = () => { state.tickers = [...list.children].map(r => r.dataset.t).filter(Boolean); settle(); };
+const forget = () => list.querySelectorAll('.gone').forEach(r => r.remove());
+
+function row(t) {
+  const grip = make('button', { type: 'button', className: 'grip', title: 'Drag to move', innerHTML: GRIP });
+  const rm = make('button', { type: 'button', className: 'rm', title: 'Remove', innerHTML: CROSS });
+  const li = make('li', {}, grip, make('span', { className: 'tk', textContent: bare(t) }), rm);
+  li.dataset.t = t;
+  grip.setAttribute('aria-label', `Move ${bare(t)}: drag, or press the up and down arrow keys`);
+  rm.setAttribute('aria-label', 'Remove ' + bare(t));
+  rm.onclick = () => {
+    forget();
+    const undo = make('button', { type: 'button', className: 'undo', textContent: 'Undo' });
+    const gone = make('li', { className: 'gone' }, make('span', { className: 'tk', textContent: bare(t) + ' removed' }), undo);
+    undo.onclick = () => { gone.replaceWith(row(t)); fromList(); };
+    li.replaceWith(gone);
+    fromList();
+    undo.focus();
+  };
+  grip.onkeydown = e => {
+    const up = e.key === 'ArrowUp', other = up ? li.previousElementSibling : li.nextElementSibling;
+    if (!up && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    if (other) { list.insertBefore(other, up ? li.nextSibling : li); fromList(); }
+  };
+  grip.onpointerdown = e => {
+    if (e.button) return;
+    forget();
+    grip.setPointerCapture(e.pointerId);
+    li.classList.add('held');
+    const middle = r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; };
+    // The held row stays in place in the page and the others move around it, so the drag never breaks.
+    grip.onpointermove = m => {
+      const edge = side.getBoundingClientRect();
+      if (m.clientY > edge.bottom - 40) side.scrollTop += 14; else if (m.clientY < edge.top + 60) side.scrollTop -= 14;
+      let o;
+      while ((o = li.previousElementSibling) && m.clientY < middle(o)) list.insertBefore(o, li.nextSibling);
+      while ((o = li.nextElementSibling) && m.clientY > middle(o)) list.insertBefore(o, li);
+    };
+    grip.onpointerup = grip.onpointercancel = () => {
+      grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+      li.classList.remove('held');
+      fromList();
+    };
+  };
+  return li;
+}
+
+$('add').onsubmit = e => {
+  e.preventDefault();
+  forget();
+  const at = $('t').value.indexOf('#');
+  if (at >= 0 && readLink($('t').value.slice(at).trim(), true)) {
+    build();
+    $('t').value = '';
+    $('msg').textContent = 'Loaded the grid from your link.';
+    return;
+  }
+  const typed = $('t').value.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  const bad = typed.filter(t => !isTicker(t)), good = clean(typed);
+  const have = new Set(state.tickers.map(bare));
+  const added = good.filter(t => !have.has(bare(t))), twice = good.filter(t => have.has(bare(t)));
+  list.append(...added.map(row));
+  fromList();
+  $('t').value = bad.join(' ');
+  const names = a => a.map(bare).join(', ');
+  $('msg').textContent = [added.length && `Added ${names(added)}.`, twice.length && `Already in your grid: ${names(twice)}.`, bad.length && `Not a ticker: ${bad.join(', ')}.`].filter(Boolean).join(' ');
+};
+
+/* ---------- view, theme, size ---------- */
+function options(where, name, all, now, pick) {
+  for (const [id, label] of all) {
+    const input = make('input', { type: 'radio', name, value: id, checked: id === now });
+    input.onchange = () => {
+      pick(id);
+      save();
+      if (name === 'view' && !wide.matches) { openSide(false); $('toggle').focus(); }   // on a phone, show the charts straight away
+    };
+    const face = make('span', {}, label);
+    if (name === 'theme') { const i = make('i'); i.dataset.theme = id; face.prepend(i); }
+    $(where).lastElementChild.append(make('label', {}, input, face));
+  }
+}
+function showView(id) {
+  state.view = id;
+  $('view').textContent = VIEWS[id][0];
+  $('note').textContent = VIEWS[id][2];
+  redraw();
+}
+function showTheme(id) {
+  state.theme = id;
+  root.dataset.theme = id;
+  const c = getComputedStyle(root);
+  root.style.setProperty('--sel', c.getPropertyValue('--ink'));
+  document.querySelector('meta[name=theme-color]').content = c.getPropertyValue('--page').trim();
+  redraw();
+}
+const showSize = () => root.style.setProperty('--w', $('size').value + 'px');
+$('size').oninput = showSize;
+$('size').onchange = () => { state.size = +$('size').value; save(); redraw(); };
+
+/* ---------- opening and closing the sidebar ---------- */
+function openSide(open, remember) {
+  document.body.classList.toggle('open', open);
+  side.inert = !open;
+  $('toggle').setAttribute('aria-expanded', open);
+  $('toggle').setAttribute('aria-label', open ? 'Close the sidebar' : 'Open the sidebar');
+  $('toggle').title = open ? 'Close' : 'Options';
+  if (remember && wide.matches) { state.open = open; save(); }
+}
+$('toggle').onclick = () => openSide(!document.body.classList.contains('open'), true);
+$('scrim').onclick = () => openSide(false);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !wide.matches && document.body.classList.contains('open')) { openSide(false); $('toggle').focus(); } });
+wide.addEventListener('change', () => openSide(wide.matches && state.open));
+
+/* ---------- taking the grid to another device ---------- */
+$('send').hidden = FROM_DISK;
+$('copy').onclick = async () => {
+  const url = location.origin + location.pathname + link();
+  try {
+    await navigator.clipboard.writeText(url);
+    $('copy').textContent = 'Link copied';
+    setTimeout(() => { $('copy').textContent = 'Copy link to this grid'; }, 2500);
+  } catch { $('url').hidden = false; $('url').value = url; $('url').select(); }
+};
+
+/* ---------- start ---------- */
+function build() {
+  list.replaceChildren(...state.tickers.map(row));
+  settle();
+  document.querySelectorAll('input[type=radio]').forEach(r => { r.checked = r.value === state[r.name]; });
+  showTheme(state.theme);
+  showView(state.view);
+}
+options('views', 'view', Object.entries(VIEWS).map(([id, v]) => [id, v[0]]), state.view, showView);
+options('themes', 'theme', Object.entries(THEMES), state.theme, showTheme);
+$('size').value = state.size;
+showSize();
+openSide(wide.matches && state.open);
+root.dataset.theme = state.theme;
+Promise.race([document.fonts.load('16px Plain'), new Promise(r => setTimeout(r, 400))]).catch(() => {}).then(build);
+
+addEventListener('hashchange', () => { if (readLink(location.hash)) build(); });
+// After a while in the background, start fresh so no price is stale. Phones and tablets pause pages sooner, so they get less time.
+const LIMIT = matchMedia('(pointer: coarse)').matches ? 300000 : 1800000;
+let left = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) left = Date.now();
+  else if (left && Date.now() - left > LIMIT) location.reload();
+});
+}
+</script>
+</body>
+</html>
