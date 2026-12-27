@@ -282,6 +282,17 @@ function draw(box) {
   chart.setAttribute('symbol-url', chartPage(t));
   if (axis) chart.setAttribute('show-time-scale', '');
   box.append(chart);
+  for (const ms of [2500, 6000, 15000]) setTimeout(recolor, ms, chart);
+}
+// TradingView picks a line's color as the chart appears. If the price arrives a moment later, the line can keep the wrong color.
+// Writing the same two colors in capitals, then plainly again, makes it choose once more. Nothing else changes.
+function recolor(chart) {
+  if (!chart.isConnected) return;
+  const now = getComputedStyle(root);
+  for (const [token, from] of [['--tv-widget-positive-color', '--up'], ['--tv-widget-negative-color', '--down']]) {
+    if (chart.style.getPropertyValue(token)) chart.style.removeProperty(token);
+    else chart.style.setProperty(token, now.getPropertyValue(from).trim().toUpperCase());
+  }
 }
 // Charts are drawn only when their box is near the screen, which keeps phones quick.
 const near = new IntersectionObserver(all => all.forEach(e => e.isIntersecting && draw(e.target)), { rootMargin: '300px' });
