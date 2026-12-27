@@ -97,7 +97,13 @@ h1{font-size:21px;line-height:1.2}
 .box[data-tag]::after{content:attr(data-tag);position:absolute;top:19px;right:12px;font-size:12px;line-height:16px;color:var(--soft);pointer-events:none}
 .box{position:relative;container-type:inline-size;height:calc(155px + var(--w)*.16)}
 @container (max-width:171px){.box[data-tag]:not([data-tag=futures])::after{display:none}}
-.box tv-mini-chart{display:block;width:100%;height:100%}
+.box tv-mini-chart,.box tv-symbol-overview-chart{display:block;width:100%;height:100%}
+/* The longer views use a bigger TradingView chart, because only that one shows the change over the whole range. */
+#grid{overflow-anchor:none}
+.long .box{height:max(328px,calc(230px + var(--w)*.32))}
+.long .box[data-tag]::after{top:77px}
+.long .box:is([data-tag=crude],[data-tag=Bitcoin],[data-tag=Ethereum],[data-tag=Solana])::after{display:none}
+@container (max-width:195px){.long .box:is([data-tag=Nasdaq],[data-tag=Russell])::after{display:none}}
 /* Only used when the page is opened as a file from disk. */
 .box .tradingview-widget-container{position:absolute;inset:0 0 22px;border:1px solid var(--line);border-radius:6px;background:var(--box);overflow:hidden}
 .box .tradingview-widget-container__widget{width:100%;height:100%}
@@ -127,7 +133,7 @@ h1{font-size:21px;line-height:1.2}
   <fieldset id="themes"><legend>Theme</legend><div></div></fieldset>
   <div id="send"><p class="lab">Other devices</p><button id="copy" class="btn" type="button">Copy link to this grid</button><input id="url" type="text" readonly hidden aria-label="Link to this grid"><p class="src">Open it in Safari there, then Share, Add to Home Screen.</p></div>
   <div><p class="lab" id="count"></p><ol id="list" aria-labelledby="count"></ol></div>
-  <p class="src">Charts and prices by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Click a box to open its full chart.</p>
+  <p class="src">Charts and prices by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Click a name to open its full chart.</p>
 </aside>
 <div id="scrim"></div>
 
@@ -181,7 +187,8 @@ const NOTES = {
   '~Crypto': 'Trades all day, every day.',
 };
 
-const span = s => `Each line covers the past ${s}. The % is the latest day's change.`;
+const FROM_DISK = location.protocol === 'file:' || self.origin === 'null';   // opened as a downloaded file instead of from a web address
+const span = s => `Each line covers the past ${s}. ` + (FROM_DISK ? "The % is the latest day's change." : 'The colored % at its end is the change since the line began.');
 const VIEWS = {   // label, TradingView time frame, note
   today: ['Day', '1D', 'Latest trading day, 9:30 AM to 4 PM ET. Prices marked D are 15 minutes behind.'],
   night: ['Overnight', '1D', 'Latest overnight session, 8 PM to 4 AM ET. The % compares with the end of the previous overnight session, not the 4 PM close.'],
@@ -192,9 +199,7 @@ const VIEWS = {   // label, TradingView time frame, note
 };
 const THEMES = { black: 'Black', dark: 'Dark', grey: 'Grey', light: 'Light' };
 const KEY = 'stock-grid';
-const CHART = 'https://widgets.tradingview-widget.com/w/en/tv-mini-chart.js';
 const CHART_FROM_DISK = 'https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js';
-const FROM_DISK = location.protocol === 'file:' || self.origin === 'null';   // opened as a downloaded file instead of from a web address
 
 const $ = id => document.getElementById(id);
 const grid = $('grid'), list = $('list'), side = $('side'), root = document.documentElement;
@@ -261,7 +266,12 @@ const chartPage = t => 'https://www.tradingview.com/chart/?symbol=' + encodeURIC
 function failed() {
   $('fail').textContent = 'The charts could not load. Check your connection or ad blocker, then open the page again.';
 }
-if (!FROM_DISK) import(CHART).catch(failed);
+// Day and Overnight use TradingView's mini chart. Its % is always the latest day's change, so the longer views use the
+// Symbol Overview chart instead, with a % scale: the label at the end of the line is the change since its first point.
+const isLong = () => !FROM_DISK && VIEWS[state.view][1] !== '1D';
+const kind = () => isLong() ? 'tv-symbol-overview-chart' : 'tv-mini-chart';
+const load = tag => import(`https://widgets.tradingview-widget.com/w/en/${tag}.js`).catch(failed);
+if (!FROM_DISK) load(kind());
 
 const lookNow = () => [state.view, FROM_DISK ? state.theme === 'light' : state.theme, state.size >= 220].join();
 function draw(box) {
@@ -277,27 +287,38 @@ function draw(box) {
       make('p', { className: 'by' }, make('a', { href: 'https://www.tradingview.com/symbols/' + encodeURIComponent((NAMES[t]?.[2] || t).replace(':', '-')) + '/', target: '_blank', rel: 'noopener nofollow', textContent: name(t) + ' price' }), ' by TradingView'));
     return;
   }
-  const chart = document.createElement('tv-mini-chart');
-  chart.setAttribute('symbol', symbol);
-  chart.setAttribute('time-frame', frame);
-  chart.setAttribute('symbol-url', chartPage(t));
-  if (axis) chart.setAttribute('show-time-scale', '');
+  const chart = document.createElement(kind());
+  const set = { symbol, 'time-frame': frame, 'symbol-url': chartPage(t) };
+  if (isLong()) {
+    Object.assign(set, { sections: 'header,chart', 'scale-mode': 'percentage', 'change-mode': 'no-values', 'hide-time-frames': '', 'hide-market-status': '', 'hide-extended-hours': '' });
+    if (!axis) Object.assign(set, { 'hide-logo': '', 'hide-time-scale': '' });
+  } else if (axis) set['show-time-scale'] = '';
+  for (const k in set) chart.setAttribute(k, set[k]);
+  load(kind());
   box.append(chart);
-  setTimeout(recolor, 3000, chart);
+  for (const ms of isLong() ? [700, 1500, 3000, 6000, 12000] : [3000]) setTimeout(tidy, ms, chart);
 }
-// A TradingView line can keep an old color after its price has moved from up to down, or the other way.
-// Writing the same two colors in capitals, then plainly again, makes it choose once more. Nothing else changes.
-function recolor(chart) {
+// TradingView's charts sometimes need a small push after they are drawn.
+function tidy(chart) {
   if (!chart.isConnected) return;
+  // A chart can zoom in on the last part of its line, which also makes the % at its end wrong.
+  // Being one pixel narrower for a moment makes it fit the whole line again.
+  chart.style.width = 'calc(100% - 1px)';
+  setTimeout(() => { chart.style.width = ''; }, 60);
+  // A mini chart's line can keep an old color after its price has moved from up to down, or the other way.
+  // Writing the same two colors in capitals, then plainly again, makes it choose once more.
+  if (chart.localName !== 'tv-mini-chart') return;
   const now = getComputedStyle(root);
   for (const [token, from] of [['--tv-widget-positive-color', '--up'], ['--tv-widget-negative-color', '--down']]) {
     if (chart.style.getPropertyValue(token)) chart.style.removeProperty(token);
     else chart.style.setProperty(token, now.getPropertyValue(from).trim().toUpperCase());
   }
 }
+const inView = box => { const r = box.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+const tidyAll = () => { if (!document.hidden) [...boxes.values()].filter(inView).forEach(b => b.firstElementChild && tidy(b.firstElementChild)); };
 // Charts are drawn only when their box is near the screen, which keeps phones quick.
 const near = new IntersectionObserver(all => all.forEach(e => e.isIntersecting && draw(e.target)), { rootMargin: '300px' });
-setInterval(() => { if (!document.hidden) grid.querySelectorAll('tv-mini-chart').forEach(recolor); }, 30000);
+if (!FROM_DISK) setInterval(tidyAll, 30000);
 const ask = b => { near.unobserve(b); near.observe(b); };
 
 // A TradingView chart that is told to show something else can keep its old prices or its old line color.
@@ -458,9 +479,21 @@ function options(where, name, all, now, pick) {
 }
 function showView(id) {
   state.view = id;
-  $('view').textContent = VIEWS[id][0];
-  $('note').textContent = VIEWS[id][2];
+  keepPlace(() => {
+    $('view').textContent = VIEWS[id][0];
+    $('note').textContent = VIEWS[id][2];
+    grid.classList.toggle('long', isLong());
+  });
   redraw();
+}
+// Boxes are taller in the longer views, so whatever is at the top of the screen is held where it is.
+function keepPlace(change) {
+  const top = e => e.getBoundingClientRect().top;
+  const edge = document.querySelector('.strip').getBoundingClientRect().bottom;
+  const first = scrollY > 0 && [...grid.children].filter(e => e.getBoundingClientRect().bottom > edge).sort((a, b) => top(a) - top(b))[0];
+  const was = first && top(first);
+  change();
+  if (first) scrollBy(0, top(first) - was);
 }
 function showTheme(id) {
   state.theme = id;
@@ -522,6 +555,7 @@ let left = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) left = Date.now();
   else if (left && Date.now() - left > LIMIT) location.reload();
+  else if (!FROM_DISK) setTimeout(tidyAll, 500);
 });
 }
 </script>
