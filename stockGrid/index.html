@@ -95,7 +95,8 @@ h1{font-size:21px;line-height:1.2}
 .head[hidden]{display:none}
 .head small{font-size:13px;color:var(--soft)}
 .box[data-tag]::after{content:attr(data-tag);position:absolute;top:19px;right:12px;font-size:12px;line-height:16px;color:var(--soft);pointer-events:none}
-.box{position:relative;height:calc(130px + var(--w)*.25)}
+.box{position:relative;container-type:inline-size;height:calc(155px + var(--w)*.16)}
+@container (max-width:171px){.box[data-tag]:not([data-tag=futures])::after{display:none}}
 .box tv-mini-chart{display:block;width:100%;height:100%}
 /* Only used when the page is opened as a file from disk. */
 .box .tradingview-widget-container{position:absolute;inset:0 0 22px;border:1px solid var(--line);border-radius:6px;background:var(--box);overflow:hidden}
@@ -282,9 +283,9 @@ function draw(box) {
   chart.setAttribute('symbol-url', chartPage(t));
   if (axis) chart.setAttribute('show-time-scale', '');
   box.append(chart);
-  for (const ms of [2500, 6000, 15000]) setTimeout(recolor, ms, chart);
+  setTimeout(recolor, 3000, chart);
 }
-// TradingView picks a line's color as the chart appears. If the price arrives a moment later, the line can keep the wrong color.
+// A TradingView line can keep an old color after its price has moved from up to down, or the other way.
 // Writing the same two colors in capitals, then plainly again, makes it choose once more. Nothing else changes.
 function recolor(chart) {
   if (!chart.isConnected) return;
@@ -296,6 +297,7 @@ function recolor(chart) {
 }
 // Charts are drawn only when their box is near the screen, which keeps phones quick.
 const near = new IntersectionObserver(all => all.forEach(e => e.isIntersecting && draw(e.target)), { rootMargin: '300px' });
+setInterval(() => { if (!document.hidden) grid.querySelectorAll('tv-mini-chart').forEach(recolor); }, 30000);
 const ask = b => { near.unobserve(b); near.observe(b); };
 
 // A TradingView chart that is told to show something else can keep its old prices or its old line color.
