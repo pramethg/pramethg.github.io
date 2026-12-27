@@ -140,30 +140,45 @@ h1{font-size:21px;line-height:1.2}
 <script>
 {
 // The list shown the first time you open the page. After that, each device remembers its own list.
-// A name after ~ starts a group. Stocks run from the largest company to the smallest, by market value on December 24, 2026.
+// A name after ~ starts a group. Stocks and coins run from the largest to the smallest, by market value in late December 2026.
 const STARTERS = [
   '~Indices', 'PEPPERSTONE:VIX', 'FOREXCOM:SPXUSD', 'FOREXCOM:NSXUSD', 'FOREXCOM:DJI', 'FOREXCOM:US2000',
   '~ETFs', 'VTI', 'SPY', 'VOO', 'QQQ', 'TQQQ', 'NVDL',
   '~Major stocks', 'AAPL', 'GOOGL', 'AMZN', 'NASDAQ:SPCX', 'TSLA', 'JPM', 'PLTR', 'NFLX',
   '~AI chips', 'NVDA', 'AVGO', 'NYSE:TSM', 'NASDAQ:MU', 'AMD', 'NASDAQ:SKHY', 'NASDAQ:ASML', 'INTC', 'NASDAQ:ARM', 'NASDAQ:MRVL',
   '~Social media', 'META', 'NYSE:RDDT', 'NYSE:PINS', 'NYSE:SNAP',
+  '~Commodities', 'TVC:USOIL', 'OANDA:NATGASUSD', 'TVC:GOLD',
   '~Energy', 'NYSE:XOM', 'NYSE:CVX', 'NYSE:SHEL', 'NYSE:TTE', 'NYSE:COP',
+  '~Crypto', 'CRYPTO:BTCUSD', 'CRYPTO:ETHUSD', 'CRYPTO:BNBUSD', 'CRYPTO:XRPUSD', 'CRYPTO:SOLUSD',
 ];
 const ADDED = '~Added by you';
-const LIST = 2;   // goes up when the list above changes, so devices that saved an older one switch to it once
+const LIST = 3;   // goes up when the list above changes, so devices that saved an older one are brought up to date once
 const FIRST = ['SPY', 'QQQ', 'NVDA', 'AAPL', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'PLTR', 'NFLX'];   // version 1
 
-// TradingView keeps the official index feeds on its own site. These are broker feeds that follow each index nearly 24 hours a day.
-// Each has a name, a short label for the box, and the official chart that opens when you click it.
-const INDEXES = {
+// Everything here has a friendlier name, a short label for its box, and sometimes another chart that opens when you click it.
+// TradingView keeps the official index feeds on its own site, so the indices are broker feeds that follow them nearly 24 hours a day.
+const NAMES = {
   'PEPPERSTONE:VIX': ['VIX', 'futures', 'TVC:VIX'],
   'FOREXCOM:SPXUSD': ['S&P 500', 'S&P', 'SP:SPX'],
   'FOREXCOM:NSXUSD': ['Nasdaq 100', 'Nasdaq', 'NASDAQ:NDX'],
   'FOREXCOM:DJI': ['Dow Jones', 'Dow', 'TVC:DJI'],
   'FOREXCOM:US2000': ['Russell 2000', 'Russell', 'TVC:RUT'],
+  'TVC:USOIL': ['Crude oil', 'crude'],
+  'OANDA:NATGASUSD': ['Natural gas'],
+  'TVC:GOLD': ['Gold'],
+  'CRYPTO:BTCUSD': ['Bitcoin', 'Bitcoin'],
+  'CRYPTO:ETHUSD': ['Ethereum', 'Ethereum'],
+  'CRYPTO:BNBUSD': ['BNB'],
+  'CRYPTO:XRPUSD': ['XRP'],
+  'CRYPTO:SOLUSD': ['Solana', 'Solana'],
 };
-const ALIAS = { VIX: 'PEPPERSTONE:VIX', SPX: 'FOREXCOM:SPXUSD', SPX500: 'FOREXCOM:SPXUSD', NDX: 'FOREXCOM:NSXUSD', NAS100: 'FOREXCOM:NSXUSD', DJI: 'FOREXCOM:DJI', US30: 'FOREXCOM:DJI', RUT: 'FOREXCOM:US2000', US2000: 'FOREXCOM:US2000', SPACEX: 'NASDAQ:SPCX' };
-const NOTES = { '~Indices': 'Followed nearly 24 hours a day. VIX follows its futures, so its level differs from the VIX index.' };
+const ALIAS = { VIX: 'PEPPERSTONE:VIX', SPX: 'FOREXCOM:SPXUSD', SPX500: 'FOREXCOM:SPXUSD', NDX: 'FOREXCOM:NSXUSD', NAS100: 'FOREXCOM:NSXUSD', DJI: 'FOREXCOM:DJI', US30: 'FOREXCOM:DJI', RUT: 'FOREXCOM:US2000', US2000: 'FOREXCOM:US2000', SPACEX: 'NASDAQ:SPCX', CRUDE: 'TVC:USOIL', NATGAS: 'OANDA:NATGASUSD',
+  BTC: 'CRYPTO:BTCUSD', BITCOIN: 'CRYPTO:BTCUSD', ETH: 'CRYPTO:ETHUSD', ETHEREUM: 'CRYPTO:ETHUSD', BNB: 'CRYPTO:BNBUSD', XRP: 'CRYPTO:XRPUSD', SOL: 'CRYPTO:SOLUSD', SOLANA: 'CRYPTO:SOLUSD' };
+const NOTES = {
+  '~Indices': 'Followed nearly 24 hours a day. VIX follows its futures, so its level differs from the VIX index.',
+  '~Commodities': 'Followed nearly 24 hours a day.',
+  '~Crypto': 'Trades all day, every day.',
+};
 
 const span = s => `Each line covers the past ${s}. The % is the latest day's change.`;
 const VIEWS = {   // label, TradingView time frame, note
@@ -184,7 +199,7 @@ const $ = id => document.getElementById(id);
 const grid = $('grid'), list = $('list'), side = $('side'), root = document.documentElement;
 const wide = matchMedia('(min-width: 900px)');
 const bare = t => t.split(':').pop();
-const name = t => INDEXES[t]?.[0] || bare(t);
+const name = t => NAMES[t]?.[0] || bare(t);
 const isHead = t => /^~[\w&' -]{1,30}$/.test(t || '');
 const fromUS = t => /^((NASDAQ|NYSE|AMEX|BATS|CBOE|OTC):)?[^:]+$/.test(t);   // these have an overnight feed of their own
 const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -194,17 +209,23 @@ const clean = a => {
   return a.map(t => String(t).trim()).map(t => isHead(t) ? t : ALIAS[t.toUpperCase()] || t.toUpperCase())
     .filter(t => (isHead(t) || isTicker(t)) && !seen.has(bare(t)) && seen.add(bare(t)));
 };
-// Turn a list saved before the current one into the current one, keeping anything you had added yourself.
-const renew = old => {
-  const extra = old.filter(t => isTicker(t) && !FIRST.includes(t) && !STARTERS.some(s => bare(s) === bare(t)));
-  return extra.length ? [...STARTERS, ADDED, ...extra] : [...STARTERS];
-};
+// Bring a list saved by an older version up to date, keeping your own changes.
+function renew(old, version) {
+  const missing = a => a.filter(t => !old.some(o => bare(o) === bare(t)));
+  if (!(version >= 2)) {   // version 1 was one plain list, so it becomes the current one plus anything you had added
+    const extra = old.filter(t => isTicker(t) && !FIRST.includes(t) && !STARTERS.some(s => bare(s) === bare(t)));
+    return extra.length ? [...STARTERS, ADDED, ...extra] : [...STARTERS];
+  }
+  const group = h => { const a = STARTERS.slice(STARTERS.indexOf(h)), end = a.findIndex((t, i) => i && isHead(t)); return missing(end < 0 ? a : a.slice(0, end)); };
+  const at = old.includes('~Energy') ? old.indexOf('~Energy') : old.length;   // version 3 added these two groups
+  return [...old.slice(0, at), ...group('~Commodities'), ...old.slice(at), ...group('~Crypto')];
+}
 
 /* ---------- what this device remembers ---------- */
 const state = { tickers: STARTERS, view: 'today', theme: 'black', size: innerWidth < 640 ? 150 : 260, open: true, id: '', from: '', list: 0 };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || `{"list":${LIST}}`)); } catch { state.list = LIST; }
 state.tickers = Array.isArray(state.tickers) ? clean(state.tickers) : STARTERS;
-if (!(state.list >= LIST)) state.tickers = renew(state.tickers);
+if (!(state.list >= LIST)) state.tickers = renew(state.tickers, state.list);
 state.list = LIST;
 if (!VIEWS[state.view]) state.view = 'today';
 if (!THEMES[state.theme]) state.theme = 'black';
@@ -223,7 +244,7 @@ function readLink(hash, asked) {
   if (!p.get('t') || (!asked && (p.get('d') === state.id || hash === state.from))) return false;
   const tickers = clean(p.get('t').split(','));
   if (!tickers.some(isTicker)) return false;
-  state.tickers = p.get('n') >= LIST ? tickers : renew(tickers);
+  state.tickers = p.get('n') >= LIST ? tickers : renew(tickers, +p.get('n'));
   if (VIEWS[p.get('v')]) state.view = p.get('v');
   if (THEMES[p.get('c')]) state.theme = p.get('c');
   state.from = hash;
@@ -234,7 +255,7 @@ readLink(location.hash);
 
 /* ---------- charts ---------- */
 const boxes = new Map(), heads = new Map();
-const chartPage = t => 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(INDEXES[t]?.[2] || t);
+const chartPage = t => 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(NAMES[t]?.[2] || t);
 
 function failed() {
   $('fail').textContent = 'The charts could not load. Check your connection or ad blocker, then open the page again.';
@@ -252,7 +273,7 @@ function draw(box) {
     js.textContent = JSON.stringify({ symbol, dateRange: frame, width: '100%', height: '100%', autosize: true, locale: 'en', colorTheme: state.theme === 'light' ? 'light' : 'dark', isTransparent: true, noTimeScale: !axis, largeChartUrl: chartPage(t) });
     box.replaceChildren(
       make('div', { className: 'tradingview-widget-container' }, make('div', { className: 'tradingview-widget-container__widget' }), js),
-      make('p', { className: 'by' }, make('a', { href: 'https://www.tradingview.com/symbols/' + encodeURIComponent((INDEXES[t]?.[2] || t).replace(':', '-')) + '/', target: '_blank', rel: 'noopener nofollow', textContent: name(t) + ' price' }), ' by TradingView'));
+      make('p', { className: 'by' }, make('a', { href: 'https://www.tradingview.com/symbols/' + encodeURIComponent((NAMES[t]?.[2] || t).replace(':', '-')) + '/', target: '_blank', rel: 'noopener nofollow', textContent: name(t) + ' price' }), ' by TradingView'));
     return;
   }
   const chart = document.createElement('tv-mini-chart');
@@ -282,7 +303,7 @@ function redraw() {
 function addBox(t) {
   const b = make('section', { className: 'box' });
   b.dataset.t = t;
-  if (INDEXES[t]) b.dataset.tag = INDEXES[t][1];
+  if (NAMES[t]?.[1]) b.dataset.tag = NAMES[t][1];
   b.setAttribute('aria-label', name(t));
   boxes.set(t, b);
   grid.append(b);
