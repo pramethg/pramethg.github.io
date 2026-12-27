@@ -65,6 +65,9 @@ legend,.lab,#add label{display:block;margin-bottom:6px;font-size:13px;color:var(
 #list{list-style:none;border-bottom:1px solid var(--line)}
 #list li{display:flex;align-items:center;height:42px;border-top:1px solid var(--line)}
 #list li.held{background:var(--fill)}
+#list li.group{height:40px;padding-top:12px;font-size:13px;color:var(--soft)}
+#list li.group .rm{display:none}
+#list li.group.empty .rm{display:grid}
 #list .tk{flex:1}
 #list .grip,#list .rm{display:grid;place-items:center;height:41px;color:var(--soft);border-radius:6px}
 #list .grip{width:36px;margin-left:-8px;cursor:grab;touch-action:none}
@@ -86,7 +89,12 @@ h1{font-size:21px;line-height:1.2}
 #fail{color:var(--ink);font-size:15px}
 #fail:empty{display:none}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--w),100%),1fr));gap:10px;padding:0 16px}
-#grid:empty::before{content:"No tickers yet. Open the sidebar and add one.";padding:48px 0;color:var(--soft)}
+#grid.none::before{content:"No tickers yet. Open the sidebar and add one.";padding:48px 0;color:var(--soft)}
+.head{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin-top:22px;font-size:17px;line-height:1.35}
+.head.first{margin-top:0}
+.head[hidden]{display:none}
+.head small{font-size:13px;color:var(--soft)}
+.box[data-tag]::after{content:attr(data-tag);position:absolute;top:19px;right:12px;font-size:12px;line-height:16px;color:var(--soft);pointer-events:none}
 .box{position:relative;height:calc(130px + var(--w)*.25)}
 .box tv-mini-chart{display:block;width:100%;height:100%}
 /* Only used when the page is opened as a file from disk. */
@@ -131,8 +139,31 @@ h1{font-size:21px;line-height:1.2}
 
 <script>
 {
-// The tickers shown the first time you open the page. After that, each device remembers its own list.
-const STARTERS = ['SPY', 'QQQ', 'NVDA', 'AAPL', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'PLTR', 'NFLX'];
+// The list shown the first time you open the page. After that, each device remembers its own list.
+// A name after ~ starts a group. Stocks run from the largest company to the smallest, by market value on December 24, 2026.
+const STARTERS = [
+  '~Indices', 'PEPPERSTONE:VIX', 'FOREXCOM:SPXUSD', 'FOREXCOM:NSXUSD', 'FOREXCOM:DJI', 'FOREXCOM:US2000',
+  '~ETFs', 'VTI', 'SPY', 'VOO', 'QQQ', 'TQQQ', 'NVDL',
+  '~Major stocks', 'AAPL', 'GOOGL', 'AMZN', 'NASDAQ:SPCX', 'TSLA', 'JPM', 'PLTR', 'NFLX',
+  '~AI chips', 'NVDA', 'AVGO', 'NYSE:TSM', 'NASDAQ:MU', 'AMD', 'NASDAQ:SKHY', 'NASDAQ:ASML', 'INTC', 'NASDAQ:ARM', 'NASDAQ:MRVL',
+  '~Social media', 'META', 'NYSE:RDDT', 'NYSE:PINS', 'NYSE:SNAP',
+  '~Energy', 'NYSE:XOM', 'NYSE:CVX', 'NYSE:SHEL', 'NYSE:TTE', 'NYSE:COP',
+];
+const ADDED = '~Added by you';
+const LIST = 2;   // goes up when the list above changes, so devices that saved an older one switch to it once
+const FIRST = ['SPY', 'QQQ', 'NVDA', 'AAPL', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'PLTR', 'NFLX'];   // version 1
+
+// TradingView keeps the official index feeds on its own site. These are broker feeds that follow each index nearly 24 hours a day.
+// Each has a name, a short label for the box, and the official chart that opens when you click it.
+const INDEXES = {
+  'PEPPERSTONE:VIX': ['VIX', 'futures', 'TVC:VIX'],
+  'FOREXCOM:SPXUSD': ['S&P 500', 'S&P', 'SP:SPX'],
+  'FOREXCOM:NSXUSD': ['Nasdaq 100', 'Nasdaq', 'NASDAQ:NDX'],
+  'FOREXCOM:DJI': ['Dow Jones', 'Dow', 'TVC:DJI'],
+  'FOREXCOM:US2000': ['Russell 2000', 'Russell', 'TVC:RUT'],
+};
+const ALIAS = { VIX: 'PEPPERSTONE:VIX', SPX: 'FOREXCOM:SPXUSD', SPX500: 'FOREXCOM:SPXUSD', NDX: 'FOREXCOM:NSXUSD', NAS100: 'FOREXCOM:NSXUSD', DJI: 'FOREXCOM:DJI', US30: 'FOREXCOM:DJI', RUT: 'FOREXCOM:US2000', US2000: 'FOREXCOM:US2000', SPACEX: 'NASDAQ:SPCX' };
+const NOTES = { '~Indices': 'Followed nearly 24 hours a day. VIX follows its futures, so its level differs from the VIX index.' };
 
 const span = s => `Each line covers the past ${s}. The % is the latest day's change.`;
 const VIEWS = {   // label, TradingView time frame, note
@@ -153,21 +184,35 @@ const $ = id => document.getElementById(id);
 const grid = $('grid'), list = $('list'), side = $('side'), root = document.documentElement;
 const wide = matchMedia('(min-width: 900px)');
 const bare = t => t.split(':').pop();
+const name = t => INDEXES[t]?.[0] || bare(t);
+const isHead = t => /^~[\w&' -]{1,30}$/.test(t || '');
+const fromUS = t => /^((NASDAQ|NYSE|AMEX|BATS|CBOE|OTC):)?[^:]+$/.test(t);   // these have an overnight feed of their own
 const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const isTicker = t => /^([A-Z_]+:)?[A-Z0-9]+([.\-][A-Z0-9]+)*$/.test(t);
-const clean = a => { const seen = new Set(); return a.map(t => String(t).trim().toUpperCase()).filter(t => isTicker(t) && !seen.has(bare(t)) && seen.add(bare(t))); };
+const clean = a => {
+  const seen = new Set();
+  return a.map(t => String(t).trim()).map(t => isHead(t) ? t : ALIAS[t.toUpperCase()] || t.toUpperCase())
+    .filter(t => (isHead(t) || isTicker(t)) && !seen.has(bare(t)) && seen.add(bare(t)));
+};
+// Turn a list saved before the current one into the current one, keeping anything you had added yourself.
+const renew = old => {
+  const extra = old.filter(t => isTicker(t) && !FIRST.includes(t) && !STARTERS.some(s => bare(s) === bare(t)));
+  return extra.length ? [...STARTERS, ADDED, ...extra] : [...STARTERS];
+};
 
 /* ---------- what this device remembers ---------- */
-const state = { tickers: STARTERS, view: 'today', theme: 'black', size: innerWidth < 640 ? 150 : 260, open: true, id: '', from: '' };
-try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+const state = { tickers: STARTERS, view: 'today', theme: 'black', size: innerWidth < 640 ? 150 : 260, open: true, id: '', from: '', list: 0 };
+try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || `{"list":${LIST}}`)); } catch { state.list = LIST; }
 state.tickers = Array.isArray(state.tickers) ? clean(state.tickers) : STARTERS;
+if (!(state.list >= LIST)) state.tickers = renew(state.tickers);
+state.list = LIST;
 if (!VIEWS[state.view]) state.view = 'today';
 if (!THEMES[state.theme]) state.theme = 'black';
 state.id ||= Math.random().toString(36).slice(2, 10);
 
 // The address always carries the tickers, view and theme after a #, so a Home Screen icon, a bookmark or a copied link opens with them.
 // Browsers never send the part after a # to the website, so the list stays on your devices.
-const link = () => '#' + new URLSearchParams({ t: state.tickers.join(','), v: state.view, c: state.theme, d: state.id }).toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
+const link = () => '#' + new URLSearchParams({ t: state.tickers.join(','), v: state.view, c: state.theme, n: LIST, d: state.id }).toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%7E/g, '~');
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
   try { history.replaceState(null, '', link()); } catch {}
@@ -177,8 +222,8 @@ function readLink(hash, asked) {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
   if (!p.get('t') || (!asked && (p.get('d') === state.id || hash === state.from))) return false;
   const tickers = clean(p.get('t').split(','));
-  if (!tickers.length) return false;
-  state.tickers = tickers;
+  if (!tickers.some(isTicker)) return false;
+  state.tickers = p.get('n') >= LIST ? tickers : renew(tickers);
   if (VIEWS[p.get('v')]) state.view = p.get('v');
   if (THEMES[p.get('c')]) state.theme = p.get('c');
   state.from = hash;
@@ -188,35 +233,26 @@ function readLink(hash, asked) {
 readLink(location.hash);
 
 /* ---------- charts ---------- */
-const boxes = new Map();
-const chartPage = t => 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(t);
+const boxes = new Map(), heads = new Map();
+const chartPage = t => 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(INDEXES[t]?.[2] || t);
 
 function failed() {
   $('fail').textContent = 'The charts could not load. Check your connection or ad blocker, then open the page again.';
 }
 if (!FROM_DISK) import(CHART).catch(failed);
 
+const lookNow = () => [state.view, FROM_DISK ? state.theme === 'light' : state.theme, state.size >= 220].join();
 function draw(box) {
-  const t = box.dataset.t, axis = state.size >= 220, light = state.theme === 'light';
-  const look = [state.view, FROM_DISK ? light : state.theme, axis].join();
-  if (box.dataset.look === look) return;
-  const symbol = state.view === 'night' ? 'BOATS:' + bare(t) : t, frame = VIEWS[state.view][1];
+  if (box.wait || box.dataset.look === lookNow()) return;
+  box.dataset.look = lookNow();
+  const t = box.dataset.t, axis = state.size >= 220;
+  const symbol = state.view === 'night' && fromUS(t) ? 'BOATS:' + bare(t) : t, frame = VIEWS[state.view][1];
   if (FROM_DISK) {
-    box.dataset.look = look;
     const js = make('script', { src: CHART_FROM_DISK, async: true, onerror: failed });
-    js.textContent = JSON.stringify({ symbol, dateRange: frame, width: '100%', height: '100%', autosize: true, locale: 'en', colorTheme: light ? 'light' : 'dark', isTransparent: true, noTimeScale: !axis, largeChartUrl: chartPage(t) });
+    js.textContent = JSON.stringify({ symbol, dateRange: frame, width: '100%', height: '100%', autosize: true, locale: 'en', colorTheme: state.theme === 'light' ? 'light' : 'dark', isTransparent: true, noTimeScale: !axis, largeChartUrl: chartPage(t) });
     box.replaceChildren(
       make('div', { className: 'tradingview-widget-container' }, make('div', { className: 'tradingview-widget-container__widget' }), js),
-      make('p', { className: 'by' }, make('a', { href: 'https://www.tradingview.com/symbols/' + encodeURIComponent(t.replace(':', '-')) + '/', target: '_blank', rel: 'noopener nofollow', textContent: bare(t) + ' price' }), ' by TradingView'));
-    return;
-  }
-  // A TradingView chart that is told to show something else can keep its old prices or its old line color.
-  // So every change empties the box and, after a short pause, draws one fresh chart.
-  if (box.firstElementChild || box.wait) {
-    box.firstElementChild?.remove();
-    box.dataset.look = '';
-    clearTimeout(box.wait);
-    box.wait = setTimeout(() => { box.wait = 0; draw(box); }, 500);
+      make('p', { className: 'by' }, make('a', { href: 'https://www.tradingview.com/symbols/' + encodeURIComponent((INDEXES[t]?.[2] || t).replace(':', '-')) + '/', target: '_blank', rel: 'noopener nofollow', textContent: name(t) + ' price' }), ' by TradingView'));
     return;
   }
   const chart = document.createElement('tv-mini-chart');
@@ -225,24 +261,58 @@ function draw(box) {
   chart.setAttribute('symbol-url', chartPage(t));
   if (axis) chart.setAttribute('show-time-scale', '');
   box.append(chart);
-  box.dataset.look = look;
 }
 // Charts are drawn only when their box is near the screen, which keeps phones quick.
 const near = new IntersectionObserver(all => all.forEach(e => e.isIntersecting && draw(e.target)), { rootMargin: '300px' });
-const redraw = () => boxes.forEach(b => { near.unobserve(b); near.observe(b); });
+const ask = b => { near.unobserve(b); near.observe(b); };
+
+// A TradingView chart that is told to show something else can keep its old prices or its old line color.
+// So every change empties the boxes at once and, after a short pause, draws fresh charts.
+function redraw() {
+  boxes.forEach(b => {
+    if (b.dataset.look === lookNow()) return;
+    if (!b.firstElementChild && !b.wait) return ask(b);
+    b.replaceChildren();
+    b.dataset.look = '';
+    clearTimeout(b.wait);
+    b.wait = setTimeout(() => { b.wait = 0; ask(b); }, 500);
+  });
+}
 
 function addBox(t) {
   const b = make('section', { className: 'box' });
   b.dataset.t = t;
-  b.setAttribute('aria-label', bare(t));
+  if (INDEXES[t]) b.dataset.tag = INDEXES[t][1];
+  b.setAttribute('aria-label', name(t));
   boxes.set(t, b);
   grid.append(b);
   near.observe(b);
 }
+function addHead(t) {
+  const h = make('h2', { className: 'head', textContent: t.slice(1) });
+  if (NOTES[t]) h.append(make('small', { textContent: NOTES[t] }));
+  heads.set(t, h);
+  grid.append(h);
+}
 function settle() {   // match the grid and the count to state.tickers, then remember it
-  state.tickers.forEach((t, i) => { if (!boxes.has(t)) addBox(t); boxes.get(t).style.order = i; });
-  boxes.forEach((b, t) => { if (!state.tickers.includes(t)) { near.unobserve(b); b.remove(); boxes.delete(t); } });
-  const n = state.tickers.length;
+  const all = state.tickers;
+  all.forEach((t, i) => {
+    if (isHead(t)) {
+      if (!heads.has(t)) addHead(t);
+      const h = heads.get(t), empty = i + 1 === all.length || isHead(all[i + 1]);
+      h.style.order = i;
+      h.hidden = empty;   // a group with nothing in it stays in the sidebar only
+      h.classList.toggle('first', i === 0);
+      list.querySelector(`[data-t="${t}"]`)?.classList.toggle('empty', empty);
+    } else {
+      if (!boxes.has(t)) addBox(t);
+      boxes.get(t).style.order = i;
+    }
+  });
+  boxes.forEach((b, t) => { if (!all.includes(t)) { clearTimeout(b.wait); near.unobserve(b); b.remove(); boxes.delete(t); } });
+  heads.forEach((h, t) => { if (!all.includes(t)) { h.remove(); heads.delete(t); } });
+  const n = boxes.size;
+  grid.classList.toggle('none', !n);
   $('count').textContent = n + (n === 1 ? ' ticker' : ' tickers');
   save();
 }
@@ -254,16 +324,24 @@ const fromList = () => { state.tickers = [...list.children].map(r => r.dataset.t
 const forget = () => list.querySelectorAll('.gone').forEach(r => r.remove());
 
 function row(t) {
+  if (isHead(t)) {
+    const rm = make('button', { type: 'button', className: 'rm', title: 'Remove this group', innerHTML: CROSS });
+    const li = make('li', { className: 'group' }, make('span', { className: 'tk', textContent: t.slice(1) }), rm);
+    li.dataset.t = t;
+    rm.setAttribute('aria-label', 'Remove the empty group ' + t.slice(1));
+    rm.onclick = () => { li.remove(); fromList(); };
+    return li;
+  }
   const grip = make('button', { type: 'button', className: 'grip', title: 'Drag to move', innerHTML: GRIP });
   const rm = make('button', { type: 'button', className: 'rm', title: 'Remove', innerHTML: CROSS });
-  const li = make('li', {}, grip, make('span', { className: 'tk', textContent: bare(t) }), rm);
+  const li = make('li', {}, grip, make('span', { className: 'tk', textContent: name(t) }), rm);
   li.dataset.t = t;
-  grip.setAttribute('aria-label', `Move ${bare(t)}: drag, or press the up and down arrow keys`);
-  rm.setAttribute('aria-label', 'Remove ' + bare(t));
+  grip.setAttribute('aria-label', `Move ${name(t)}: drag, or press the up and down arrow keys`);
+  rm.setAttribute('aria-label', 'Remove ' + name(t));
   rm.onclick = () => {
     forget();
     const undo = make('button', { type: 'button', className: 'undo', textContent: 'Undo' });
-    const gone = make('li', { className: 'gone' }, make('span', { className: 'tk', textContent: bare(t) + ' removed' }), undo);
+    const gone = make('li', { className: 'gone' }, make('span', { className: 'tk', textContent: name(t) + ' removed' }), undo);
     undo.onclick = () => { gone.replaceWith(row(t)); fromList(); };
     li.replaceWith(gone);
     fromList();
@@ -298,6 +376,17 @@ function row(t) {
   return li;
 }
 
+// A new ticker goes back to its own place if the starting list has it, otherwise under "Added by you".
+function place(t) {
+  const at = STARTERS.findIndex(s => bare(s) === bare(t));
+  const group = at < 0 ? ADDED : STARTERS.slice(0, at).reverse().find(isHead);
+  let r = [...list.children].find(x => x.dataset.t === group);
+  if (!r) list.append(r = row(group));
+  do r = r.nextElementSibling;
+  while (r && !isHead(r.dataset.t) && !(at >= 0 && STARTERS.indexOf(r.dataset.t) > at));
+  list.insertBefore(row(at < 0 ? t : STARTERS[at]), r);
+}
+
 $('add').onsubmit = e => {
   e.preventDefault();
   forget();
@@ -312,10 +401,10 @@ $('add').onsubmit = e => {
   const bad = typed.filter(t => !isTicker(t)), good = clean(typed);
   const have = new Set(state.tickers.map(bare));
   const added = good.filter(t => !have.has(bare(t))), twice = good.filter(t => have.has(bare(t)));
-  list.append(...added.map(row));
+  added.forEach(place);
   fromList();
   $('t').value = bad.join(' ');
-  const names = a => a.map(bare).join(', ');
+  const names = a => a.map(name).join(', ');
   $('msg').textContent = [added.length && `Added ${names(added)}.`, twice.length && `Already in your grid: ${names(twice)}.`, bad.length && `Not a ticker: ${bad.join(', ')}.`].filter(Boolean).join(' ');
 };
 
