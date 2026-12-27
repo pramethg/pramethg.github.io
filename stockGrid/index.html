@@ -95,7 +95,7 @@ h1{font-size:21px;line-height:1.2}
 .head[hidden]{display:none}
 .head small{font-size:13px;color:var(--soft)}
 .box[data-tag]::after{content:attr(data-tag);position:absolute;top:19px;right:12px;font-size:12px;line-height:16px;color:var(--soft);pointer-events:none}
-.box{position:relative;container-type:inline-size;height:calc(155px + var(--w)*.16)}
+.box{position:relative;isolation:isolate;container-type:inline-size;height:calc(155px + var(--w)*.16)}
 @container (max-width:171px){.box[data-tag]:not([data-tag=futures])::after{display:none}}
 .box tv-mini-chart,.box tv-symbol-overview-chart{display:block;width:100%;height:100%}
 /* The longer views use a bigger TradingView chart, because only that one shows the change over the whole range. */
